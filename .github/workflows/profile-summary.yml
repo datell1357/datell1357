@@ -1,9 +1,8 @@
 name: GitHub Profile Summary Cards
 
-# Manual trigger requested on 2026-07-21
 on:
   schedule:
-    - cron: "0 15 * * *"
+    - cron: "0 15 * * *" # 00:00 KST
   workflow_dispatch:
   push:
     branches:
@@ -20,31 +19,42 @@ jobs:
 
     steps:
       - name: Checkout profile repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
           persist-credentials: true
 
+      - name: Mark the start of this refresh
+        run: touch "$RUNNER_TEMP/refresh-start"
+
       - name: Generate summary cards
-        uses: vn7n24fzkq/github-profile-summary-cards@release
+        uses: vn7n24fzkq/github-profile-summary-cards@b3a5e6338c3e18d17c57d7e5e14748681ae433b0 # release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           USERNAME: ${{ github.repository_owner }}
+          NAME: MiniCode
           BRANCH_NAME: main
           UTC_OFFSET: 9
           EXCLUDE: ""
           AUTO_PUSH: false
 
-      - name: Commit generated cards
+      - name: Verify both themes and commit generated cards
         shell: bash
         run: |
           set -euo pipefail
 
-          if [ ! -d "profile-summary-card-output" ]; then
-            echo "profile-summary-card-output was not generated."
-            exit 1
-          fi
+          for theme in github github_dark; do
+            for name in 0-profile-details 1-repos-per-language 2-most-commit-language 3-stats 4-productive-time; do
+              card="profile-summary-card-output/$theme/$name.svg"
+              if [[ ! -s "$card" || ! "$card" -nt "$RUNNER_TEMP/refresh-start" ]] || ! grep -q '</svg>' "$card"; then
+                echo "::error::Missing, stale or incomplete card $card"
+                exit 1
+              fi
+            done
+            grep -q 'Total Commits:' "profile-summary-card-output/$theme/3-stats.svg"
+            grep -q 'Contributions on GitHub' "profile-summary-card-output/$theme/0-profile-details.svg"
+          done
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
